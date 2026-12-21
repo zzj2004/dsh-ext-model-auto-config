@@ -1,89 +1,121 @@
-import { startServer, handleApiRequest, DEFAULT_PORT } from "./server.mjs";
+import {
+  readConfigSummary,
+  resolveApiKey,
+  generateUpdatedPatchYaml,
+  applyConfig,
+  createBackup
+} from "./lib/config.mjs";
+import { fetchEnrichedModels, normalizeBaseURL } from "./lib/fetcher.mjs";
 
 /**
- * DeepSeek Harness 原生 Cordis 插件宿主入口
- * 1. 随 Harness 启动托管本地服务 (http://127.0.0.1:3847，开启 CORS 支持桌面端原生弹窗直接调用)
- * 2. 若运行在 Web 宿主下（存在 ctx.webServer），同时挂载同源路由 /api/model-auto-config/*，支持远程访问
+ * DeepSeek Harness 原生 Cordis 插件宿主入口（零端口占用）
+ * 通过 DSH 原生 ctx.connection.fetch.register 挂载精确路由 /api/model-auto-config：
+ * - 桌面端 (Electron) 直接走原生 IPC 桥接，不监听任何本地端口
+ * - Web 宿主模式下复用 DSH 同源连接与所有权鉴权
  */
 export const name = "dsh-model-auto-config";
+export const ROUTE_PATH = "/api/model-auto-config";
 
-export function apply(ctx, config = {}) {
-  const port = Number(config?.port || DEFAULT_PORT);
-  let handle = null;
-  let disposed = false;
+function jsonResponse(status, data) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8" }
+  });
+}
 
-  const startPromise = startServer({ port, open: false, quiet: true })
-    .then((h) => {
-      if (disposed) return h.close();
-      handle = h;
-      ctx?.logger?.info?.(`[model-auto-config] Host API & Web UI ready at ${h.url}`);
-    })
-    .catch((err) => {
-      if (err?.code === "EADDRINUSE") {
-        ctx?.logger?.info?.(`[model-auto-config] Port ${port} already active, reusing existing server`);
-      } else {
-        ctx?.logger?.warn?.(`[model-auto-config] Failed to start server: ${err?.message || err}`);
-      }
-    });
+export async function dispatchAction(body = {}) {
+  const action = String(body?.action || "");
 
-  // Optional same-origin route on DSH webServer (when running web carrier / remote access)
-  if (typeof ctx?.inject === "function") {
-    ctx.inject(["webServer"], (webCtx) => {
-      if (typeof webCtx?.webServer?.register !== "function") return;
-      webCtx.effect(() => {
-        try {
-          return webCtx.webServer.register({
-            kind: "prefix",
-            path: "/api/model-auto-config",
-            auth: "authenticated",
-            resource: async (request) => {
-              try {
-                const u = new URL(request.url, "http://dsh.local");
-                const subPath = u.pathname.replace(/^\/api\/model-auto-config/, "/api");
-                const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
-                const handled = await handleApiRequest(subPath, request.method, body);
-                if (!handled) {
-                  return new Response(JSON.stringify({ error: "Not Found" }), {
-                    status: 404,
-                    headers: { "Content-Type": "application/json; charset=utf-8" }
-                  });
-                }
-                return new Response(JSON.stringify(handled.data), {
-                  status: handled.status,
-                  headers: { "Content-Type": "application/json; charset=utf-8" }
-                });
-              } catch (err) {
-                return new Response(JSON.stringify({ error: err?.message || String(err) }), {
-                  status: 500,
-                  headers: { "Content-Type": "application/json; charset=utf-8" }
-                });
-              }
-            }
-          });
-        } catch (err) {
-          webCtx?.logger?.warn?.(`[model-auto-config] webServer route skipped: ${err?.message || err}`);
-          return () => {};
-        }
-      }, "model-auto-config: webServer route");
-    });
+  if (action === "config") {
+    return { status: 200, data: readConfigSummary() };
   }
 
-  const dispose = async () => {
-    disposed = true;
-    await startPromise.catch(() => {});
-    if (handle) {
-      await handle.close();
-      handle = null;
+  if (action === "fetch-models") {
+    const { providerId, baseURL, apiKey, apiKeyEnv } = body;
+    const summary = readConfigSummary();
+    const existingProvider = summary.providers.find((p) => p.id === providerId);
+    const resolvedUrl = normalizeBaseURL(baseURL || existingProvider?.baseURL || "");
+    const envName = apiKeyEnv || existingProvider?.apiKeyEnv || "";
+    const resolvedKey = (apiKey && apiKey.trim()) || resolveApiKey(envName);
+
+    if (!resolvedUrl) {
+      return { status: 400, data: { error: "请先填写 Base URL" } };
     }
-  };
+    if (!resolvedKey) {
+      return {
+        status: 400,
+        data: {
+          error: `未找到 API Key（请填写 API Key，或确认 .credentials.yaml 中存在 ${envName || "对应密钥"}）`
+        }
+      };
+    }
 
-  if (typeof ctx?.effect === "function") {
-    ctx.effect(() => () => {
-      void dispose();
+    const existingModelIds = existingProvider ? existingProvider.models.map((m) => m.id) : [];
+    const data = await fetchEnrichedModels({
+      baseURL: resolvedUrl,
+      apiKey: resolvedKey,
+      existingModelIds
     });
-  } else if (typeof ctx?.on === "function") {
-    ctx.on("dispose", () => {
-      void dispose();
-    });
+    return { status: 200, data };
   }
+
+  if (action === "preview") {
+    const { providerId, apiKeyEnv, api, baseURL, models } = body;
+    const envName = (apiKeyEnv || `${providerId.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`).trim();
+    const result = generateUpdatedPatchYaml({
+      providerId,
+      apiKeyEnv: envName,
+      api: api || "openai-completions",
+      baseURL: normalizeBaseURL(baseURL),
+      models: Array.isArray(models) ? models : []
+    });
+    return { status: 200, data: result };
+  }
+
+  if (action === "backup") {
+    const result = createBackup({ includeCreds: Boolean(body?.includeCreds) });
+    return { status: 200, data: result };
+  }
+
+  if (action === "apply") {
+    const { providerId, apiKeyEnv, api, baseURL, apiKey, models } = body;
+    const result = applyConfig({
+      providerId,
+      apiKeyEnv,
+      api: api || "openai-completions",
+      baseURL: normalizeBaseURL(baseURL),
+      apiKey,
+      models: Array.isArray(models) ? models : []
+    });
+    return { status: 200, data: result };
+  }
+
+  return { status: 400, data: { error: `未知操作: ${action || "(空)"}` } };
+}
+
+export function apply(ctx) {
+  if (typeof ctx?.inject !== "function") return;
+
+  ctx.inject(["connection"], (connCtx) => {
+    if (typeof connCtx?.connection?.fetch?.register !== "function") return;
+    connCtx.effect(
+      () =>
+        connCtx.connection.fetch.register({
+          path: ROUTE_PATH,
+          methods: ["POST"],
+          requestBody: "buffered",
+          fetch: async (request) => {
+            try {
+              const body = await request.json().catch(() => ({}));
+              const res = await dispatchAction(body);
+              return jsonResponse(res.status, res.data);
+            } catch (err) {
+              return jsonResponse(500, { error: err?.message || String(err) });
+            }
+          }
+        }),
+      `model-auto-config: ${ROUTE_PATH}`
+    );
+    connCtx.logger?.info?.(`[model-auto-config] Native zero-port route ready at ${ROUTE_PATH}`);
+  });
 }

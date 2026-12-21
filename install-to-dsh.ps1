@@ -63,5 +63,5 @@ Write-Host ""
 Write-Host "✅ 插件 $PkgName 已成功安装到 DeepSeek Harness！" -ForegroundColor Green
 Write-Host "请重启 DeepSeek Harness 桌面端生效。"
 Write-Host "生效后你可以："
-Write-Host "  1) 直接在聊天框说：'把 aliyun 的模型自动同步成最强配置'"
-Write-Host "  2) 浏览器打开 http://127.0.0.1:3847 使用可视化配置界面"
+Write-Host "  1) 打开 DeepSeek Harness「设置 -> 模型」，点击「最强模型获取设置」原生按钮（零后台端口、实时热生效）"
+Write-Host "  2) 直接在聊天框说：'把 aliyun 的模型自动同步成最强配置'"

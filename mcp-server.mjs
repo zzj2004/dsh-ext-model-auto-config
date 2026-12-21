@@ -1,5 +1,4 @@
 import readline from "node:readline";
-import { exec } from "node:child_process";
 import {
   readConfigSummary,
   resolveApiKey,
@@ -7,11 +6,10 @@ import {
   applyConfig
 } from "./lib/config.mjs";
 import { fetchEnrichedModels, normalizeBaseURL } from "./lib/fetcher.mjs";
-import { DEFAULT_PORT } from "./server.mjs";
 
 /**
- * Zero-dependency MCP stdio server for DeepSeek Harness (@deepseek-ai/dsh-mcp-manager/server).
- * Exposes model auto-configuration tools directly inside DeepSeek Harness chat!
+ * Zero-dependency, zero-port MCP stdio server for DeepSeek Harness (@deepseek-ai/dsh-mcp-manager/server).
+ * Exposes model auto-configuration tools directly inside DeepSeek Harness chat.
  */
 const TOOLS = [
   {
@@ -69,20 +67,6 @@ const TOOLS = [
       required: ["providerId"],
       additionalProperties: false
     }
-  },
-  {
-    name: "model_config_open_ui",
-    description: "打开 DeepSeek Harness 模型一键最强配置可视化网页（可在浏览器中搜索、勾选模型并预览/写入配置）。",
-    inputSchema: {
-      type: "object",
-      properties: {
-        launchBrowser: {
-          type: "boolean",
-          description: "是否立即调用系统默认浏览器打开页面（默认 true）"
-        }
-      },
-      additionalProperties: false
-    }
   }
 ];
 
@@ -91,23 +75,6 @@ async function handleToolCall(name, args = {}) {
     const summary = readConfigSummary();
     return {
       content: [{ type: "text", text: JSON.stringify(summary, null, 2) }]
-    };
-  }
-
-  if (name === "model_config_open_ui") {
-    const url = `http://127.0.0.1:${DEFAULT_PORT}`;
-    if (args.launchBrowser !== false) {
-      if (process.platform === "win32") exec(`start "" "${url}"`);
-      else if (process.platform === "darwin") exec(`open "${url}"`);
-      else exec(`xdg-open "${url}"`);
-    }
-    return {
-      content: [
-        {
-          type: "text",
-          text: `模型一键最强配置可视化界面地址：${url}\n（如果页面未打开，请确认插件已加载或在浏览器直接访问该地址）`
-        }
-      ]
     };
   }
 
@@ -191,7 +158,7 @@ async function handleToolCall(name, args = {}) {
             `✅ 已成功将供应商「${res.providerId}」的 ${res.modelCount} 个模型最强配置写入 ${res.patchPath}！\n` +
             `📦 原配置备份：${res.patchBackup}\n` +
             (res.updatedKey ? `🔑 已写入/更新密钥 ${res.apiKeyEnv}（原密钥备份：${res.credBackup}）\n` : "") +
-            `💡 如界面未立即刷新，请重启 DeepSeek Harness 或重新打开设置页。`
+            `💡 如界面未立即刷新，请重新打开设置页。`
         }
       ]
     };
@@ -216,7 +183,7 @@ rl.on("line", async (line) => {
   }
 
   const { id, method, params } = req;
-  if (id === undefined || id === null) return; // notification
+  if (id === undefined || id === null) return;
 
   try {
     if (method === "initialize") {
@@ -226,7 +193,7 @@ rl.on("line", async (line) => {
         result: {
           protocolVersion: params?.protocolVersion || "2024-11-05",
           capabilities: { tools: {} },
-          serverInfo: { name: "dsh-model-auto-config", version: "1.0.0" }
+          serverInfo: { name: "dsh-model-auto-config", version: "2.1.0" }
         }
       });
     }
