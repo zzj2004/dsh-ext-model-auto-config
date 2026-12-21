@@ -20,7 +20,9 @@
   },
   "main": "./index.mjs",
   "exports": {
-    ".": "./index.mjs"
+    ".": "./index.mjs",
+    "./package.json": "./package.json",
+    "./mcp-server.mjs": "./mcp-server.mjs"
   },
   "files": [
     "index.mjs",

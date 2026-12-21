@@ -41,7 +41,8 @@ if (-not $bundles.Contains($PkgName)) {
 }
 $pkg.dsh.profile.bundles = $bundles.ToArray()
 
-$pkg | ConvertTo-Json -Depth 10 | Set-Content -Path $PkgJsonPath -Encoding UTF8
+$jsonText = $pkg | ConvertTo-Json -Depth 10
+[System.IO.File]::WriteAllText($PkgJsonPath, $jsonText + "`n", [System.Text.UTF8Encoding]::new($false))
 
 Write-Host "3. 在 profile 目录创建符号链接 / 刷新工作区 ..."
 $PnpmExe = Join-Path $env:USERPROFILE ".dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\bin\pnpm.cjs"

@@ -19,5 +19,6 @@ if ($pkg.dsh -and $pkg.dsh.profile -and $pkg.dsh.profile.bundles) {
   $pkg.dsh.profile.bundles = @($pkg.dsh.profile.bundles | Where-Object { $_ -ne $PkgName })
 }
 
-$pkg | ConvertTo-Json -Depth 10 | Set-Content -Path $PkgJsonPath -Encoding UTF8
+$jsonText = $pkg | ConvertTo-Json -Depth 10
+[System.IO.File]::WriteAllText($PkgJsonPath, $jsonText + "`n", [System.Text.UTF8Encoding]::new($false))
 Write-Host "✅ 已从 $PkgJsonPath 移除 $PkgName，重启 DeepSeek Harness 生效。" -ForegroundColor Green

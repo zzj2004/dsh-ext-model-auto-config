@@ -13,9 +13,9 @@
       config:
         serverName: model_auto_config
         transport: stdio
-        command: node
+        command: !!js process.execPath
         args:
-          - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@dsh-ext/model-auto-config/package.json')), 'mcp-server.mjs')
+          - !!js process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@dsh-ext/model-auto-config/mcp-server.mjs')
         toolLoading: eager
         toolCallTimeoutMs: 60000
         reconnect:
