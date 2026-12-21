@@ -1,0 +1,53 @@
+{
+  "name": "@dsh-ext/model-auto-config",
+  "version": "1.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "DeepSeek Harness 原生 Cordis 插件：自动拉取阿里云百炼 / OpenAI 兼容接口模型最强能力（上下文、最大输出、图片多模态、推理等级）并一键写入配置",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "cordis",
+    "plugin",
+    "aliyun",
+    "bailian",
+    "model-config",
+    "mcp"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zzj2004/dsh-ext-model-auto-config.git"
+  },
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "server.mjs",
+    "mcp-server.mjs",
+    "cli.mjs",
+    "cordis.patch.yml",
+    "lib/",
+    "public/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.0.0",
+    "dsh": ">=0.3.0-rc.1 <0.4.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "start": "node server.mjs --open",
+    "sync": "node cli.mjs",
+    "mcp": "node mcp-server.mjs"
+  },
+  "dependencies": {
+    "yaml": "^2.8.0"
+  }
+}

@@ -1,0 +1,25 @@
+# DeepSeek Harness 原生 Cordis Bundle 补丁
+# 1. 启动后台本地可视化配置面板 (http://127.0.0.1:3847)，随 Harness 生命周期自动启停
+# 2. 注册内置 MCP 工具 (model_config_list_providers / model_config_sync / model_config_open_ui)，
+#    可在 DeepSeek Harness 聊天框里直接用自然语言一键配置模型最强参数
+
+- insert:
+    - id: dsh-model-auto-config-ui
+      name: "@dsh-ext/model-auto-config"
+      config:
+        port: 3847
+    - id: mcp-server-model-auto-config
+      name: "@deepseek-ai/dsh-mcp-manager/server"
+      config:
+        serverName: model_auto_config
+        transport: stdio
+        command: node
+        args:
+          - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@dsh-ext/model-auto-config/package.json')), 'mcp-server.mjs')
+        toolLoading: eager
+        toolCallTimeoutMs: 60000
+        reconnect:
+          enabled: true
+          initialDelayMs: 500
+          maxDelayMs: 15000
+          maxAttempts: 5

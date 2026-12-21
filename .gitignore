@@ -1,0 +1,10 @@
+node_modules/
+backups/
+.env
+.env.*
+*.bak
+*.log
+.credentials.yaml
+cordis.patch.*.yml
+.DS_Store
+Thumbs.db
