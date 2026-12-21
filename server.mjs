@@ -7,7 +7,8 @@ import {
   readConfigSummary,
   resolveApiKey,
   generateUpdatedPatchYaml,
-  applyConfig
+  applyConfig,
+  createBackup
 } from "./lib/config.mjs";
 import { fetchEnrichedModels, normalizeBaseURL } from "./lib/fetcher.mjs";
 
@@ -15,9 +16,16 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "public");
 export const DEFAULT_PORT = Number(process.env.DSH_MODEL_CONFIG_PORT || process.env.PORT || 3847);
 
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type"
+};
+
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
+    ...CORS_HEADERS,
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(body)
   });
@@ -41,70 +49,91 @@ function readJsonBody(req) {
   });
 }
 
+export async function handleApiRequest(pathname, method, body = {}) {
+  if (method === "GET" && pathname === "/api/config") {
+    return { status: 200, data: readConfigSummary() };
+  }
+
+  if (method === "POST" && pathname === "/api/fetch-models") {
+    const { providerId, baseURL, apiKey, apiKeyEnv } = body;
+    const summary = readConfigSummary();
+    const existingProvider = summary.providers.find((p) => p.id === providerId);
+    const resolvedUrl = normalizeBaseURL(baseURL || existingProvider?.baseURL || "");
+    const envName = apiKeyEnv || existingProvider?.apiKeyEnv || "";
+    const resolvedKey = (apiKey && apiKey.trim()) || resolveApiKey(envName);
+
+    if (!resolvedUrl) {
+      return { status: 400, data: { error: "请先填写 Base URL" } };
+    }
+    if (!resolvedKey) {
+      return {
+        status: 400,
+        data: {
+          error: `未找到 API Key（请填写 API Key，或确认 .credentials.yaml 中存在 ${envName || "对应密钥"}）`
+        }
+      };
+    }
+
+    const existingModelIds = existingProvider ? existingProvider.models.map((m) => m.id) : [];
+    const data = await fetchEnrichedModels({
+      baseURL: resolvedUrl,
+      apiKey: resolvedKey,
+      existingModelIds
+    });
+    return { status: 200, data };
+  }
+
+  if (method === "POST" && pathname === "/api/preview") {
+    const { providerId, apiKeyEnv, api, baseURL, models } = body;
+    const envName = (apiKeyEnv || `${providerId.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`).trim();
+    const result = generateUpdatedPatchYaml({
+      providerId,
+      apiKeyEnv: envName,
+      api: api || "openai-completions",
+      baseURL: normalizeBaseURL(baseURL),
+      models: Array.isArray(models) ? models : []
+    });
+    return { status: 200, data: result };
+  }
+
+  if (method === "POST" && pathname === "/api/backup") {
+    const result = createBackup({ includeCreds: Boolean(body?.includeCreds) });
+    return { status: 200, data: result };
+  }
+
+  if (method === "POST" && pathname === "/api/apply") {
+    const { providerId, apiKeyEnv, api, baseURL, apiKey, models } = body;
+    const result = applyConfig({
+      providerId,
+      apiKeyEnv,
+      api: api || "openai-completions",
+      baseURL: normalizeBaseURL(baseURL),
+      apiKey,
+      models: Array.isArray(models) ? models : []
+    });
+    return { status: 200, data: result };
+  }
+
+  return null;
+}
+
 export function createAppServer(port = DEFAULT_PORT) {
   return http.createServer(async (req, res) => {
     try {
+      if (req.method === "OPTIONS") {
+        res.writeHead(204, CORS_HEADERS);
+        return res.end();
+      }
+
       const urlObj = new URL(req.url, `http://127.0.0.1:${port}`);
       const pathname = urlObj.pathname;
 
-      if (req.method === "GET" && pathname === "/api/config") {
-        return sendJson(res, 200, readConfigSummary());
-      }
-
-      if (req.method === "POST" && pathname === "/api/fetch-models") {
-        const body = await readJsonBody(req);
-        const { providerId, baseURL, apiKey, apiKeyEnv } = body;
-
-        const summary = readConfigSummary();
-        const existingProvider = summary.providers.find((p) => p.id === providerId);
-        const resolvedUrl = normalizeBaseURL(baseURL || existingProvider?.baseURL || "");
-        const envName = apiKeyEnv || existingProvider?.apiKeyEnv || "";
-        const resolvedKey = (apiKey && apiKey.trim()) || resolveApiKey(envName);
-
-        if (!resolvedUrl) {
-          return sendJson(res, 400, { error: "请先填写 Base URL" });
+      if (pathname.startsWith("/api/")) {
+        const body = req.method === "POST" ? await readJsonBody(req) : {};
+        const handled = await handleApiRequest(pathname, req.method, body);
+        if (handled) {
+          return sendJson(res, handled.status, handled.data);
         }
-        if (!resolvedKey) {
-          return sendJson(res, 400, {
-            error: `未找到 API Key（请填写 API Key，或确认 .credentials.yaml 中存在 ${envName || "对应密钥"}）`
-          });
-        }
-
-        const existingModelIds = existingProvider ? existingProvider.models.map((m) => m.id) : [];
-        const data = await fetchEnrichedModels({
-          baseURL: resolvedUrl,
-          apiKey: resolvedKey,
-          existingModelIds
-        });
-        return sendJson(res, 200, data);
-      }
-
-      if (req.method === "POST" && pathname === "/api/preview") {
-        const body = await readJsonBody(req);
-        const { providerId, apiKeyEnv, api, baseURL, models } = body;
-        const envName = (apiKeyEnv || `${providerId.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`).trim();
-        const result = generateUpdatedPatchYaml({
-          providerId,
-          apiKeyEnv: envName,
-          api: api || "openai-completions",
-          baseURL: normalizeBaseURL(baseURL),
-          models: Array.isArray(models) ? models : []
-        });
-        return sendJson(res, 200, result);
-      }
-
-      if (req.method === "POST" && pathname === "/api/apply") {
-        const body = await readJsonBody(req);
-        const { providerId, apiKeyEnv, api, baseURL, apiKey, models } = body;
-        const result = applyConfig({
-          providerId,
-          apiKeyEnv,
-          api: api || "openai-completions",
-          baseURL: normalizeBaseURL(baseURL),
-          apiKey,
-          models: Array.isArray(models) ? models : []
-        });
-        return sendJson(res, 200, result);
       }
 
       if (req.method === "GET" && (pathname === "/" || pathname === "/index.html")) {

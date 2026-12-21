@@ -14,13 +14,27 @@
 
 ---
 
+## v2.0 亮点：原生嵌入 DeepSeek Harness「设置 → 模型」界面
+
+安装插件后，**无需打开外部浏览器、无需重启应用**，直接在 DeepSeek Harness 原生界面中即可完成全部操作：
+
+1. **原生「最强模型获取设置」入口**：
+   - 在 **设置 → 模型** 页尾（`settings.models.footer` 插槽）新增原生操作栏与 **「最强模型获取设置」** 按钮；
+   - 同时在每个自定义 / `llm-pi-ai` 供应商卡片内（`settings.models.provider-card` 插槽）提供快捷入口，点开自动选中该供应商并拉取最新官方元数据。
+2. **原生模态框（`<Modal>`）**：直接复用 `@deepseek-ai/dsh-client-ui-primitives/client`，自动适配 DeepSeek Harness 浅色 / 深色主题与快捷键关闭。
+3. **热生效无需重启**：写入前先自动在 `backups/` 备份，再通过 DSH 原生 `ctx.remote.settings.mutate` 与 `ctx.remote.credentials.set` 持久化，**保存后设置页立刻刷新生效**。
+4. **多通道全覆盖**：同时内置 MCP 对话工具、独立本地 Web 界面（`http://127.0.0.1:3847`）和命令行 CLI。
+
+---
+
 ## 三种使用方式（按需任选）
 
 ### 方式一：安装为 DeepSeek Harness 原生 Cordis 插件（推荐）
 
-插件随 DeepSeek Harness 启动自动挂载两项能力：
-1. **内置 MCP 对话工具**：直接在 DeepSeek Harness 聊天框用自然语言让 Agent 帮你同步或新增供应商（注册工具：`model_config_list_providers`、`model_config_sync`、`model_config_open_ui`）。
-2. **后台本地可视化面板**：自动托管在 `http://127.0.0.1:3847`，随 Harness 退出优雅关闭，不残留后台进程。
+插件随 DeepSeek Harness 启动自动挂载三项能力：
+1. **原生设置页 UI（`lib/client.js`）**：打开 **设置 → 模型**，点击 **「最强模型获取设置」** 按钮即弹出原生窗口。
+2. **内置 MCP 对话工具**：直接在 DeepSeek Harness 聊天框用自然语言让 Agent 帮你同步或新增供应商（注册工具：`model_config_list_providers`、`model_config_sync`、`model_config_open_ui`）。
+3. **后台本地服务与同源路由**：桌面端托管在 `http://127.0.0.1:3847`（支持独立浏览器访问），Web 宿主模式下同步挂载 `/api/model-auto-config/*` 同源路由。
 
 #### Windows 一键安装
 1. 先完全退出正在运行的 DeepSeek Harness 桌面端。

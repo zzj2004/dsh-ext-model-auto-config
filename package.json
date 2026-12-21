@@ -1,9 +1,9 @@
 {
   "name": "@dsh-ext/model-auto-config",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "license": "MIT",
-  "description": "DeepSeek Harness 原生 Cordis 插件：自动拉取阿里云百炼 / OpenAI 兼容接口模型最强能力（上下文、最大输出、图片多模态、推理等级）并一键写入配置",
+  "description": "DeepSeek Harness 原生 Cordis 插件（含原生设置界面按钮与弹窗）：自动拉取阿里云百炼 / OpenAI 兼容接口模型最强能力（上下文、最大输出、图片多模态、推理等级）并一键热生效写入配置",
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -21,6 +21,7 @@
   "main": "./index.mjs",
   "exports": {
     ".": "./index.mjs",
+    "./client": "./lib/client.js",
     "./package.json": "./package.json",
     "./mcp-server.mjs": "./mcp-server.mjs"
   },
@@ -42,6 +43,13 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings-models",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
     }
   },
   "scripts": {
