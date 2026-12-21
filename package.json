@@ -1,6 +1,6 @@
 {
   "name": "@dsh-ext/model-auto-config",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "type": "module",
   "license": "MIT",
   "description": "DeepSeek Harness 原生 Cordis 插件（零后台端口）：原生嵌入「设置 -> 模型」最强模型获取设置按钮与弹窗，自动拉取阿里云百炼 / OpenAI 兼容接口最强能力并实时热生效",

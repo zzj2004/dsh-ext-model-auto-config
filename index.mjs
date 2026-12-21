@@ -60,13 +60,14 @@ export async function dispatchAction(body = {}) {
   }
 
   if (action === "preview") {
-    const { providerId, apiKeyEnv, api, baseURL, models } = body;
+    const { providerId, apiKeyEnv, api, baseURL, models, isBuiltinCatalog } = body;
     const envName = (apiKeyEnv || `${providerId.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`).trim();
+    const resolvedApi = api || (isBuiltinCatalog ? "" : "openai-completions");
     const result = generateUpdatedPatchYaml({
       providerId,
       apiKeyEnv: envName,
-      api: api || "openai-completions",
-      baseURL: normalizeBaseURL(baseURL),
+      api: resolvedApi,
+      baseURL: baseURL ? normalizeBaseURL(baseURL) : "",
       models: Array.isArray(models) ? models : []
     });
     return { status: 200, data: result };
@@ -78,14 +79,15 @@ export async function dispatchAction(body = {}) {
   }
 
   if (action === "apply") {
-    const { providerId, apiKeyEnv, api, baseURL, apiKey, models } = body;
+    const { providerId, apiKeyEnv, api, baseURL, apiKey, models, isBuiltinCatalog } = body;
     const result = applyConfig({
       providerId,
       apiKeyEnv,
-      api: api || "openai-completions",
-      baseURL: normalizeBaseURL(baseURL),
+      api,
+      baseURL: baseURL ? normalizeBaseURL(baseURL) : "",
       apiKey,
-      models: Array.isArray(models) ? models : []
+      models: Array.isArray(models) ? models : [],
+      isBuiltinCatalog: Boolean(isBuiltinCatalog)
     });
     return { status: 200, data: result };
   }
